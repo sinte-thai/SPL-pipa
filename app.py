@@ -18,9 +18,9 @@ COLS = ["x1", "x2", "x3", "x4"]
 TASKS = [
     ("1", "Periksa apakah kolom A bergantung linier. Tentukan relasinya, rank, basis ruang kolom, dan dimensi.",
      "Relasi kolom, rank, basis"),
-    ("2", "Tulis syarat konsistensi dari rank [A | b]. Tentukan basis ruang null dan tafsirkan secara fisik. Tuliskan solusi umum dan (lanjutan tidak terbaca di screenshot)",
-     "Solusi umum dan basis ruang null"),
-    ("3", "(teks tidak terbaca di screenshot) Tentukan solusi dengan norma terkecil.",
+    ("2", "Tulis syarat konsistensi dari rank [A | b]. Tentukan basis ruang null dan tafsirkan secara fisik. Tuliskan solusi umum dan rentang nilai parameter yang masuk akal.",
+     "Solusi umum dan makna ruang null"),
+    ("3", "Tunjukkan vektor yang tegak lurus terhadap setiap baris A. Cari solusi dengan norma terkecil.",
      "Solusi norma minimum"),
     ("4", "Ubah satu data menjadi tidak konsisten. Cari solusi kuadrat terkecil dan periksa residual.",
      "Solusi kuadrat terkecil dan residual"),
@@ -82,6 +82,22 @@ def relation_str(v):
     return s + " = 0"
 
 
+def feasible_range(x_p, N):
+    """Range t agar semua debit >= 0, untuk ruang null berdimensi 1."""
+    if N.shape[1] != 1:
+        return None
+    lo, hi = -np.inf, np.inf
+    for xp, nv in zip(x_p, N[:, 0]):
+        if abs(nv) < 1e-9:
+            if xp < -1e-9:
+                return "kosong"
+        elif nv > 0:
+            lo = max(lo, -xp / nv)
+        else:
+            hi = min(hi, -xp / nv)
+    return lo, hi
+
+
 def draw_network(edges, x, b):
     fig, ax = plt.subplots(figsize=(6.5, 4))
     ax.set_xlim(-0.8, 3.0)
@@ -98,8 +114,7 @@ def draw_network(edges, x, b):
                     arrowprops=dict(arrowstyle="-|>", lw=2.5, color=color, shrinkA=18, shrinkB=18))
         lx, ly = LABEL_POS[j]
         ax.text(lx, ly, f"x{j+1} = {abs(x[j]):.2f}", ha="center", va="center", fontsize=9,
-                fontweight="bold",
-                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=color))
+                fontweight="bold", bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=color))
     for name, (px, py) in POS.items():
         ax.add_patch(plt.Circle((px, py), 0.16, fc="#1e293b", zorder=5))
         ax.text(px, py, name, ha="center", va="center", color="white", fontweight="bold", zorder=6)
@@ -228,6 +243,7 @@ if res["status"] == "infinite":
                       for i in range(k)])
     x_show = res["x_p"] + res["N"] @ tvals
 
+
 # ---------- pipe diagram + boxes ----------
 def node_box(name):
     with st.container(border=True):
@@ -305,6 +321,14 @@ with t2:
         terms = " + ".join(f"t{i+1} v{i+1}" for i in range(N.shape[1]))
         st.markdown(f"- **Solusi umum**: x = x_p + {terms}, dengan x_p = "
                     f"`{np.round(res['x_p'], 4).tolist()}`.")
+    if pipe_mode and N.shape[1] == 1:
+        fr = feasible_range(res["x_p"], N)
+        if fr == "kosong":
+            st.markdown("- **Rentang t**: tidak ada, karena salah satu debit tetap negatif.")
+        elif fr is not None:
+            lo, hi = fr
+            st.markdown(f"- **Rentang t masuk akal** (semua debit ≥ 0): "
+                        f"{lo:.2f} ≤ t ≤ {hi:.2f}")
     if pipe_mode:
         st.markdown("- **Tafsir fisik**: vektor null menunjukkan debit yang berputar melingkar "
                     "di dalam loop. Debit ini tidak mengubah neraca air di setiap simpul, "
@@ -318,6 +342,8 @@ with t3:
     st.markdown(f"- **Solusi norma minimum** x_min = A⁺b = `{np.round(x_min, 4).tolist()}`")
     st.markdown(f"- **Norma** ‖x_min‖₂ = {np.linalg.norm(x_min):.4f}")
     if N.shape[1] > 0:
+        st.markdown(f"- **Vektor tegak lurus baris A**: ‖A·N‖ = {np.linalg.norm(A @ N):.2e} "
+                    "(≈ 0 berarti setiap vektor null tegak lurus terhadap semua baris A).")
         orth_err = np.linalg.norm(N.T @ x_min)
         st.markdown(f"- **Ortogonalitas**: ‖Nᵀ x_min‖ = {orth_err:.2e} (harus ≈ 0, "
                     "artinya x_min tegak lurus ruang null).")
@@ -355,4 +381,55 @@ with t5:
         st.code(np.array2string(np.round(P, 4)))
         st.markdown("**Polinomial karakteristik det(λI − A)** (koefisien dari λⁿ ke λ⁰):")
         st.code(np.array2string(np.round(np.poly(A), 4)))
-        n_zero = int(np.sum(np.abs(vals) < 1e-8)) 
+        n_zero = int(np.sum(np.abs(vals) < 1e-8))
+        if n_zero:
+            st.markdown(f"- Nilai eigen 0 muncul {n_zero} kali, jadi det(A) = 0 dan A singular.")
+        if np.linalg.matrix_rank(P) == n:
+            D = np.linalg.inv(P) @ A @ P
+            st.markdown("**Diagonalisasi D = P⁻¹AP:**")
+            st.code(np.array2string(np.round(D, 4)))
+            st.markdown("- Karena n vektor eigen bebas linier, A = P D P⁻¹.")
+        else:
+            st.warning("A tidak punya n vektor eigen yang bebas linier, "
+                       "sehingga tidak dapat didiagonalisasi.")
+
+with t6:
+    st.caption(f"Tugas 6: {TASKS[5][1]}")
+    st.markdown(f"- **Rank** (dimensi range) = {rk}, **nullity** (dimensi kernel) = {n - rk}, "
+                f"**rank + nullity** = {rk + (n - rk)} = n.")
+    if N.shape[1] > 0:
+        st.markdown("- **Kernel** (basis):")
+        st.dataframe(pd.DataFrame(np.round(N, 4), index=COLS,
+                                  columns=[f"k{i+1}" for i in range(N.shape[1])]))
+    else:
+        st.markdown("- **Kernel** = {0}, hanya vektor nol.")
+    Bsp = orth(A)
+    if Bsp.shape[1] > 0:
+        st.markdown("- **Range** (basis ortonormal):")
+        st.dataframe(pd.DataFrame(np.round(Bsp, 4)))
+    xs = x_show if len(x_show) == n else res["x_p"]
+    st.markdown(f"- **Contoh pemetaan** T(x) = Ax untuk x = `{np.round(xs, 2).tolist()}`: "
+                f"`{np.round(A @ xs, 4).tolist()}`")
+
+with t7:
+    st.caption(f"Tugas 7: {TASKS[6][1]}")
+    Pm, L, U = lu(A)
+    st.write("**Verifikasi A = P·L·U:**", bool(np.allclose(Pm @ L @ U, A)))
+    c1, c2 = st.columns(2)
+    c1.write("**L**")
+    c1.dataframe(pd.DataFrame(np.round(L, 4)))
+    c2.write("**U**")
+    c2.dataframe(pd.DataFrame(np.round(U, 4)))
+    zero_piv = [i + 1 for i, v in enumerate(np.diag(U)) if abs(v) < 1e-9]
+    st.markdown(f"- **Pivot nol** pada U: {', '.join(f'U{i},{i}' for i in zero_piv) or 'tidak ada'}")
+    sv = np.linalg.svd(A, compute_uv=False)
+    st.markdown(f"- **Nilai singular** σᵢ = `{np.round(sv, 4).tolist()}`")
+    nnz = int(np.count_nonzero(A))
+    total = A.size
+    zeros = total - nnz
+    dense_bytes = total * 8
+    csr_bytes = nnz * 8 + nnz * 4 + (A.shape[0] + 1) * 4
+    st.markdown(f"- **Sparsitas**: {zeros} dari {total} elemen bernilai nol "
+                f"({zeros / total * 100:.1f}%).")
+    st.markdown(f"- **Ukuran penyimpanan** (perkiraan, 8 byte per nilai): dense = {dense_bytes} byte, "
+                f"format sparse CSR ≈ {csr_bytes} byte.")
