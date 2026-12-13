@@ -355,4 +355,4 @@ with t5:
         st.code(np.array2string(np.round(P, 4)))
         st.markdown("**Polinomial karakteristik det(λI − A)** (koefisien dari λⁿ ke λ⁰):")
         st.code(np.array2string(np.round(np.poly(A), 4)))
-        n_zero = int(np.sum(np.abs(vals) < 1e-8
+        n_zero = int(np.sum(np.abs(vals) < 1e-8)) 
